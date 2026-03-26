@@ -2,7 +2,10 @@ import User from "../model/user.js";
 import generateToken from "../utils/generateToken.js";
 import { sendOTPEmail, sendResetOTPEmail } from "../utils/sendEmail.js";
 import { validateDOB, validateGender } from "../utils/validators.js";
+import BlacklistedToken from "../model/blacklistedTokenModel.js";
+import jwt from "jsonwebtoken";
 
+// ── Helper: 6 digit OTP ───────────────────────────────────────────────────────
 const generateOTP = () => Math.floor(100000 + Math.random() * 900000).toString();
 
 // ── SIGNUP ────────────────────────────────────────────────────────────────────
@@ -27,14 +30,14 @@ export const signup = async (req, res) => {
     const otpExpiry = new Date(Date.now() + 10 * 60 * 1000);
 
     const userData = {
-      firstName:  firstName.trim(),
-      lastName:   lastName.trim(),
+      firstName: firstName.trim(),
+      lastName: lastName.trim(),
       email,
       password,
-      dobDay:     parseInt(dobDay),
-      dobMonth:   parseInt(dobMonth),
-      dobYear:    parseInt(dobYear),
-      gender:     gender.toLowerCase(),
+      dobDay: parseInt(dobDay),
+      dobMonth: parseInt(dobMonth),
+      dobYear: parseInt(dobYear),
+      gender: gender.toLowerCase(),
       otp,
       otpExpiry,
       isVerified: false,
@@ -42,7 +45,7 @@ export const signup = async (req, res) => {
 
     if (existingUser && !existingUser.isVerified) {
       Object.assign(existingUser, userData);
-      await existingUser.save({ validateBeforeSave: false });
+      await existingUser.save();
     } else {
       await User.create(userData);
     }
@@ -55,7 +58,7 @@ export const signup = async (req, res) => {
   }
 };
 
-// ── VERIFY OTP ────────────────────────────────────────────────────────────────
+// ── VERIFY OTP (Signup) ───────────────────────────────────────────────────────
 export const verifyOTP = async (req, res) => {
   try {
     const { email, otp } = req.body || {};
@@ -63,27 +66,27 @@ export const verifyOTP = async (req, res) => {
       return res.status(400).json({ message: "Email and OTP are required" });
 
     const user = await User.findOne({ email });
-    if (!user)            return res.status(404).json({ message: "User not found" });
-    if (user.isVerified)  return res.status(400).json({ message: "Email is already verified" });
+    if (!user) return res.status(404).json({ message: "User not found" });
+    if (user.isVerified) return res.status(400).json({ message: "Email is already verified" });
     if (user.otp !== otp) return res.status(400).json({ message: "Invalid OTP" });
     if (user.otpExpiry < new Date()) return res.status(400).json({ message: "OTP has expired. Please sign up again" });
 
     user.isVerified = true;
-    user.otp        = null;
-    user.otpExpiry  = null;
-    await user.save({ validateBeforeSave: false });
+    user.otp = null;
+    user.otpExpiry = null;
+    await user.save();
 
     res.status(200).json({
-      message:   "Email verified successfully!",
-      _id:       user._id,
+      message: "Email verified successfully!",
+      _id: user._id,
       firstName: user.firstName,
-      lastName:  user.lastName,
-      email:     user.email,
-      dobDay:    user.dobDay,
-      dobMonth:  user.dobMonth,
-      dobYear:   user.dobYear,
-      gender:    user.gender,
-      token:     generateToken(user._id),
+      lastName: user.lastName,
+      email: user.email,
+      dobDay: user.dobDay,
+      dobMonth: user.dobMonth,
+      dobYear: user.dobYear,
+      gender: user.gender,
+      token: generateToken(user._id),
     });
   } catch (err) {
     console.error(err);
@@ -98,13 +101,13 @@ export const resendOTP = async (req, res) => {
     if (!email) return res.status(400).json({ message: "Email is required" });
 
     const user = await User.findOne({ email });
-    if (!user)           return res.status(404).json({ message: "User not found" });
+    if (!user) return res.status(404).json({ message: "User not found" });
     if (user.isVerified) return res.status(400).json({ message: "Email is already verified" });
 
     const otp = generateOTP();
-    user.otp       = otp;
+    user.otp = otp;
     user.otpExpiry = new Date(Date.now() + 10 * 60 * 1000);
-    await user.save({ validateBeforeSave: false });
+    await user.save();
 
     await sendOTPEmail(email, otp);
     res.status(200).json({ message: "A new OTP has been sent to your email address" });
@@ -155,22 +158,41 @@ export const login = async (req, res) => {
     }
 
     user.loginAttempts = 0;
-    user.isLocked      = false;
-    user.lockUntil     = undefined;
-    await user.save({ validateBeforeSave: false });
+    user.isLocked = false;
+    user.lockUntil = undefined;
+    await user.save();
 
     res.json({
-      _id:       user._id,
+      _id: user._id,
       firstName: user.firstName,
-      lastName:  user.lastName,
-      email:     user.email,
-      dobDay:    user.dobDay,
-      dobMonth:  user.dobMonth,
-      dobYear:   user.dobYear,
-      gender:    user.gender,
-      role:      user.role,
-      token:     generateToken(user._id),
+      lastName: user.lastName,
+      email: user.email,
+      dobDay: user.dobDay,
+      dobMonth: user.dobMonth,
+      dobYear: user.dobYear,
+      gender: user.gender,
+      role: user.role,
+      token: generateToken(user._id),
     });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: "Internal server error" });
+  }
+};
+
+// ── LOGOUT ────────────────────────────────────────────────────────────────────
+export const logout = async (req, res) => {
+  try {
+    const token = req.token; // middleware se aaya
+
+    // Token ki expiry nikalo
+    const decoded = jwt.decode(token);
+    const expiresAt = new Date(decoded.exp * 1000); // JWT exp milliseconds mein
+
+    // Token blacklist mein daal do
+    await BlacklistedToken.create({ token, expiresAt });
+
+    res.status(200).json({ message: "Logged out successfully." });
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: "Internal server error" });
@@ -188,9 +210,9 @@ export const forgotPassword = async (req, res) => {
       return res.status(200).json({ message: "If this email is registered, an OTP has been sent" });
 
     const otp = generateOTP();
-    user.resetOtp       = otp;
+    user.resetOtp = otp;
     user.resetOtpExpiry = new Date(Date.now() + 10 * 60 * 1000);
-    await user.save({ validateBeforeSave: false });
+    await user.save();
 
     await sendResetOTPEmail(email, otp);
     res.status(200).json({ message: "Password reset OTP has been sent to your email", email });
@@ -234,13 +256,13 @@ export const resetPassword = async (req, res) => {
     if (user.resetOtp !== otp) return res.status(400).json({ message: "Invalid OTP" });
     if (user.resetOtpExpiry < new Date()) return res.status(400).json({ message: "OTP has expired. Please request a new one" });
 
-    user.password       = newPassword;
-    user.resetOtp       = null;
+    user.password = newPassword;
+    user.resetOtp = null;
     user.resetOtpExpiry = null;
-    user.loginAttempts  = 0;
-    user.isLocked       = false;
-    user.lockUntil      = undefined;
-    await user.save({ validateBeforeSave: false });
+    user.loginAttempts = 0;
+    user.isLocked = false;
+    user.lockUntil = undefined;
+    await user.save();
 
     res.status(200).json({ message: "Password has been reset successfully. You can now log in." });
   } catch (err) {

@@ -1,8 +1,8 @@
-import Product from "../model/productModel.js";
+import Product  from "../model/productModel.js";
+import Category from "../model/categoryModel.js";
 import { cloudinary } from "../middleware/uploadMiddleware.js";
 
 // ── CREATE PRODUCT ────────────────────────────────────────────
-// POST /api/products/admin
 export const createProduct = async (req, res) => {
   try {
     const { name, description, price, discountPrice, category, stock, imageUrls } = req.body;
@@ -10,16 +10,17 @@ export const createProduct = async (req, res) => {
     if (!name || !description || !price || !category)
       return res.status(400).json({ message: "Name, description, price and category are required" });
 
-    let images = [];
+    const categoryExists = await Category.findById(category);
+    if (!categoryExists)
+      return res.status(400).json({ message: "Invalid category — category does not exist" });
 
+    let images = [];
     if (req.files && req.files.length > 0) {
-      // form-data se upload
       images = req.files.map((file) => ({
         url:       file.path,
         public_id: file.filename,
       }));
     } else if (imageUrls && imageUrls.length > 0) {
-      // JSON se URL array
       images = imageUrls.map((url) => ({
         url,
         public_id: url.split("/").pop(),
@@ -39,7 +40,8 @@ export const createProduct = async (req, res) => {
       createdBy: req.user._id,
     });
 
-    res.status(201).json({ message: "Product created successfully", product });
+    const populated = await product.populate("category", "name image");
+    res.status(201).json({ message: "Product created successfully", product: populated });
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: "Internal server error" });
@@ -47,10 +49,10 @@ export const createProduct = async (req, res) => {
 };
 
 // ── GET ALL PRODUCTS (Admin) ──────────────────────────────────
-// GET /api/products/admin/all
 export const getAllProductsAdmin = async (req, res) => {
   try {
     const products = await Product.find()
+      .populate("category", "name image")
       .sort({ createdAt: -1 })
       .select("-__v");
 
@@ -62,10 +64,10 @@ export const getAllProductsAdmin = async (req, res) => {
 };
 
 // ── GET SINGLE PRODUCT ────────────────────────────────────────
-// GET /api/products/:id
 export const getProductById = async (req, res) => {
   try {
-    const product = await Product.findById(req.params.id);
+    const product = await Product.findById(req.params.id)
+      .populate("category", "name image");
     if (!product)
       return res.status(404).json({ message: "Product not found" });
 
@@ -77,7 +79,6 @@ export const getProductById = async (req, res) => {
 };
 
 // ── UPDATE PRODUCT ────────────────────────────────────────────
-// PUT /api/products/admin/:id
 export const updateProduct = async (req, res) => {
   try {
     const product = await Product.findById(req.params.id);
@@ -86,15 +87,19 @@ export const updateProduct = async (req, res) => {
 
     const { name, description, price, discountPrice, category, stock, isActive, imageUrls } = req.body;
 
-    if (name)              product.name          = name;
-    if (description)       product.description   = description;
-    if (price)             product.price         = price;
-    if (category)          product.category      = category;
-    if (stock !== undefined)    product.stock     = stock;
-    if (isActive !== undefined) product.isActive  = isActive;
+    if (name)                   product.name          = name;
+    if (description)            product.description   = description;
+    if (price)                  product.price         = price;
+    if (category) {
+      const categoryExists = await Category.findById(category);
+      if (!categoryExists)
+        return res.status(400).json({ message: "Invalid category — category does not exist" });
+      product.category = category;
+    }
+    if (stock !== undefined)    product.stock         = stock;
+    if (isActive !== undefined) product.isActive      = isActive;
     product.discountPrice = discountPrice || null;
 
-    // Naye images — form-data
     if (req.files && req.files.length > 0) {
       for (const img of product.images) {
         await cloudinary.uploader.destroy(img.public_id);
@@ -103,9 +108,7 @@ export const updateProduct = async (req, res) => {
         url:       file.path,
         public_id: file.filename,
       }));
-    }
-    // Naye images — JSON URL array
-    else if (imageUrls && imageUrls.length > 0) {
+    } else if (imageUrls && imageUrls.length > 0) {
       product.images = imageUrls.map((url) => ({
         url,
         public_id: url.split("/").pop(),
@@ -113,7 +116,8 @@ export const updateProduct = async (req, res) => {
     }
 
     await product.save();
-    res.status(200).json({ message: "Product updated successfully", product });
+    const populated = await product.populate("category", "name image");
+    res.status(200).json({ message: "Product updated successfully", product: populated });
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: "Internal server error" });
@@ -121,7 +125,6 @@ export const updateProduct = async (req, res) => {
 };
 
 // ── DELETE SINGLE IMAGE ───────────────────────────────────────
-// DELETE /api/products/admin/:id/images/:public_id
 export const deleteProductImage = async (req, res) => {
   try {
     const product = await Product.findById(req.params.id);
@@ -148,7 +151,6 @@ export const deleteProductImage = async (req, res) => {
 };
 
 // ── DELETE PRODUCT ────────────────────────────────────────────
-// DELETE /api/products/admin/:id
 export const deleteProduct = async (req, res) => {
   try {
     const product = await Product.findById(req.params.id);
@@ -168,7 +170,6 @@ export const deleteProduct = async (req, res) => {
 };
 
 // ── GET ALL PRODUCTS (Public) ─────────────────────────────────
-// GET /api/products
 export const getAllProductsPublic = async (req, res) => {
   try {
     const { category, minPrice, maxPrice, search } = req.query;
@@ -189,6 +190,7 @@ export const getAllProductsPublic = async (req, res) => {
     }
 
     const products = await Product.find(filter)
+      .populate("category", "name image")
       .sort({ createdAt: -1 })
       .select("-createdBy -__v");
 

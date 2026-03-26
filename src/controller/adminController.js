@@ -1,4 +1,7 @@
 import User from "../model/user.js";
+import Order from "../model/orderModel.js";
+import Product from "../model/productModel.js";
+import Category from "../model/categoryModel.js";
 
 // ── GET ALL USERS ─────────────────────────────────────────────────────────────
 // GET /api/admin/users
@@ -22,7 +25,9 @@ export const getAllUsers = async (req, res) => {
 // GET /api/admin/users/:id
 export const getUserById = async (req, res) => {
   try {
-    const user = await User.findById(req.params.id).select("-password -otp -resetOtp -emailChangeOtp -passwordChangeOtp");
+    const user = await User.findById(req.params.id).select(
+      "-password -otp -resetOtp -emailChangeOtp -passwordChangeOtp"
+    );
 
     if (!user)
       return res.status(404).json({ message: "User not found" });
@@ -112,17 +117,68 @@ export const deleteUser = async (req, res) => {
 // GET /api/admin/stats
 export const getStats = async (req, res) => {
   try {
+    // ── Users ─────────────────────────────────────────────────
     const totalUsers    = await User.countDocuments({ role: "user" });
     const verifiedUsers = await User.countDocuments({ role: "user", isVerified: true });
     const blockedUsers  = await User.countDocuments({ role: "user", isBlocked: true });
     const lockedUsers   = await User.countDocuments({ role: "user", isLocked: true });
 
+    // ── Orders ────────────────────────────────────────────────
+    const totalOrders     = await Order.countDocuments();
+    const placedOrders    = await Order.countDocuments({ orderStatus: "placed" });
+    const confirmedOrders = await Order.countDocuments({ orderStatus: "confirmed" });
+    const shippedOrders   = await Order.countDocuments({ orderStatus: "shipped" });
+    const deliveredOrders = await Order.countDocuments({ orderStatus: "delivered" });
+    const cancelledOrders = await Order.countDocuments({ orderStatus: "cancelled" });
+
+    // ── Revenue ───────────────────────────────────────────────
+    const revenueResult = await Order.aggregate([
+      { $match: { paymentStatus: "paid" } },
+      { $group: { _id: null, totalRevenue: { $sum: "$totalPrice" } } },
+    ]);
+    const totalRevenue = revenueResult[0]?.totalRevenue || 0;
+
+    // ── Products ──────────────────────────────────────────────
+    const totalProducts    = await Product.countDocuments();
+    const activeProducts   = await Product.countDocuments({ isActive: true });
+    const inactiveProducts = await Product.countDocuments({ isActive: false });
+    const outOfStock       = await Product.countDocuments({ stock: 0 });
+
+    // ── Categories ────────────────────────────────────────────
+    const totalCategories    = await Category.countDocuments();
+    const activeCategories   = await Category.countDocuments({ isActive: true });
+    const inactiveCategories = await Category.countDocuments({ isActive: false });
+
     res.status(200).json({
-      totalUsers,
-      verifiedUsers,
-      unverifiedUsers: totalUsers - verifiedUsers,
-      blockedUsers,
-      lockedUsers,
+      users: {
+        total:      totalUsers,
+        verified:   verifiedUsers,
+        unverified: totalUsers - verifiedUsers,
+        blocked:    blockedUsers,
+        locked:     lockedUsers,
+      },
+      orders: {
+        total:     totalOrders,
+        placed:    placedOrders,
+        confirmed: confirmedOrders,
+        shipped:   shippedOrders,
+        delivered: deliveredOrders,
+        cancelled: cancelledOrders,
+      },
+      revenue: {
+        total: totalRevenue,
+      },
+      products: {
+        total:      totalProducts,
+        active:     activeProducts,
+        inactive:   inactiveProducts,
+        outOfStock: outOfStock,
+      },
+      categories: {
+        total:    totalCategories,
+        active:   activeCategories,
+        inactive: inactiveCategories,
+      },
     });
   } catch (err) {
     console.error(err);

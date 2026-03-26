@@ -3,47 +3,47 @@ import bcrypt from "bcryptjs";
 
 const UserSchema = new mongoose.Schema({
   firstName: { type: String, required: true, trim: true },
-  lastName:  { type: String, required: true, trim: true },
-  email:     { type: String, required: true, unique: true, lowercase: true, trim: true },
-  password:  { type: String, required: true },
+  lastName: { type: String, required: true, trim: true },
+  email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+  password: { type: String, required: true },
 
   // ── Date of Birth ────────────────────────────────────────────
-  dobDay:   { type: Number, required: true, min: 1,    max: 31   },
-  dobMonth: { type: Number, required: true, min: 1,    max: 12   },
-  dobYear:  { type: Number, required: true, min: 1900, max: new Date().getFullYear() },
+  dobDay: { type: Number, required: true, min: 1, max: 31 },
+  dobMonth: { type: Number, required: true, min: 1, max: 12 },
+  dobYear: { type: Number, required: true, min: 1900, max: new Date().getFullYear() },
 
   // ── Gender — only 3 options ──────────────────────────────────
   gender: { type: String, required: true, enum: ["male", "female", "custom"] },
 
   // ── Role ────────────────────────────────────────────────────
-  role: { type: String, enum: ["user", "admin"], default: "user" },
+  role: { type: String, default: "user", immutable: true},
 
   // ── Signup OTP Fields ───────────────────────────────────────
-  isVerified:  { type: Boolean, default: false },
-  otp:         { type: String,  default: null },
-  otpExpiry:   { type: Date,    default: null },
+  isVerified: { type: Boolean, default: false },
+  otp: { type: String, default: null },
+  otpExpiry: { type: Date, default: null },
 
   // ── Forgot Password OTP Fields ──────────────────────────────
-  resetOtp:       { type: String, default: null },
-  resetOtpExpiry: { type: Date,   default: null },
+  resetOtp: { type: String, default: null },
+  resetOtpExpiry: { type: Date, default: null },
 
   // ── Email Change Fields ─────────────────────────────────────
-  pendingEmail:      { type: String, default: null },
-  emailChangeOtp:    { type: String, default: null },
-  emailChangeExpiry: { type: Date,   default: null },
+  pendingEmail: { type: String, default: null },
+  emailChangeOtp: { type: String, default: null },
+  emailChangeExpiry: { type: Date, default: null },
 
   // ── Password Change OTP Fields ──────────────────────────────
-  pendingPassword:      { type: String, default: null },
-  passwordChangeOtp:    { type: String, default: null },
-  passwordChangeExpiry: { type: Date,   default: null },
+  pendingPassword: { type: String, default: null },
+  passwordChangeOtp: { type: String, default: null },
+  passwordChangeExpiry: { type: Date, default: null },
 
   // ── Block Field ─────────────────────────────────────────────
   isBlocked: { type: Boolean, default: false },
 
   // ── Login Lock Fields ───────────────────────────────────────
-  loginAttempts: { type: Number,  default: 0 },
-  isLocked:      { type: Boolean, default: false },
-  lockUntil:     { type: Date }
+  loginAttempts: { type: Number, default: 0 },
+  isLocked: { type: Boolean, default: false },
+  lockUntil: { type: Date }
 }, { timestamps: true });
 
 // Password hash middleware
