@@ -1,4 +1,4 @@
-import User from "../model/user.js";
+import User from "../model/userModel.js";
 import bcrypt from "bcryptjs";
 import { sendEmailChangeOTP, sendPasswordChangeOTP } from "../utils/sendEmail.js";
 import { validateDOB, validateGender } from "../utils/validators.js";

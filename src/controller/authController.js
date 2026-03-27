@@ -1,4 +1,4 @@
-import User from "../model/user.js";
+import User from "../model/userModel.js";
 import generateToken from "../utils/generateToken.js";
 import { sendOTPEmail, sendResetOTPEmail } from "../utils/sendEmail.js";
 import { validateDOB, validateGender } from "../utils/validators.js";

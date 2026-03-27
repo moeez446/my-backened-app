@@ -1,4 +1,4 @@
-import User from "../model/user.js";
+import User from "../model/userModel.js";
 import Order from "../model/orderModel.js";
 import Product from "../model/productModel.js";
 import Category from "../model/categoryModel.js";
